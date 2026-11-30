@@ -1,6 +1,6 @@
 local name, A = ...
 local C, E = A.Compat, A.Experience
-A.defaults = { visible = true, locked = true, opacity = 0.8, buffs = true, rested = true, diagnostics = false,
+A.defaults = { visible = true, locked = true, opacity = 0.8, buffs = true, rested = true, diagnostics = false, collectResearch=true, researchGroups=true, researchDebug=false,
     customRange = false, above = 2, below = 5, columnGap = 40, scale = 100,
     fontSize = 12, rowHeight = 14, padX = 6, padY = 6, titleGap = 4,
     showTitle = true, colored = true, highlight = false, targetHighlight = false, ascending = false,
@@ -24,6 +24,8 @@ events:SetScript("OnEvent", function(self, event, arg)
         for key, range in pairs(A.ranges) do
             A.db[key] = math.max(range[1], math.min(range[2], math.floor(A.db[key])))
         end
+        A.db.foodSpells=type(A.db.foodSpells)=="table" and A.db.foodSpells or {}
+        A.db.research=type(A.db.research)=="table" and A.db.research or {rows={},unique=0,total=0,dropped=0}
         A.ApplyPosition()
         A.db.samples = type(A.db.samples) == "table" and A.db.samples or {}
         self:UnregisterEvent(event)
@@ -34,6 +36,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         A.CreateOptions()
     elseif event == "UNIT_AURA" and arg ~= "player" then return
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
+        A.Research.Record(arg)
         if A.db.diagnostics and C.Readable(arg) and type(arg) == "string" then
             local s = A.snapshot or {}
             local sample = { message = arg, player = s.level, target = s.target,
@@ -46,13 +49,16 @@ events:SetScript("OnEvent", function(self, event, arg)
         end
     end
     A.Refresh()
+    A.Research.Capture()
 end)
 
 SLASH_MOBXPPLUS1 = "/mxp"
 SLASH_MOBXPPLUS2 = "/mobxp"
 SlashCmdList.MOBXPPLUS = function(msg)
     if not A.db then return end
-    if msg == "dump" then
+    if msg == "stats" or msg == "export" then A.Research.Stats()
+    elseif msg == "debug" then A.db.researchDebug=not A.db.researchDebug; print("MobXPPlus debug:",A.db.researchDebug)
+    elseif msg == "dump" then
         for _, s in ipairs(A.db.samples) do
             print("MobXPPlus", s.player, s.target, s.bonus, s.rested, s.estimate, s.message,
                 table.concat(s.auras or {}, ","))
@@ -62,6 +68,7 @@ SlashCmdList.MOBXPPLUS = function(msg)
         print("MobXPPlus bonus:", b, "rested:", r, "auras:", table.concat(ids, ","))
     elseif msg:match("^food %d+$") then
         A.db.foodSpellID = tonumber(msg:match("%d+"))
+        A.db.foodSpells[A.db.foodSpellID]=true
         A.Refresh()
         print("MobXPPlus food aura ID:", A.db.foodSpellID)
     elseif msg == "clear" then A.db.samples = {}
