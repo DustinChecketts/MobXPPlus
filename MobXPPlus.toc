@@ -2,15 +2,12 @@
 ## Title: MobXPPlus
 ## Notes: Estimated solo mob experience reference
 ## Author: StormtrooperTK421
-## Version: 0.1.4
+## Version: 0.1.5
 ## SavedVariables: MobXPPlusDB
 
-Experience.lua
 Compat.lua
-Modifiers.lua
-BuffDisplay.lua
-Notifications.lua
-Progression.lua
+Experience.lua
 Display.lua
+Research.lua
 MobXPPlus.lua
 Options.lua
