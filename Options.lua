@@ -99,7 +99,7 @@ function A.CreateOptions()
     preview:SetPoint("TOPLEFT",16,-190)
     preview:SetText("Test notification")
     preview:SetScript("OnClick",A.PreviewNotification)
-    group({{"collectResearch","Collect XP research"},{"researchGroups","Include groups and raids"}},16,-230)
+    group({{"collectResearch","Collect XP research"},{"researchGroups","Include groups and raids"},{"researchDebug","Report possible XP discrepancies"}},16,-230)
     panel=root
     pages[1]:Show()
     local function sync()
