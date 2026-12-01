@@ -69,10 +69,47 @@ end
 
 -- Modifier detection
 local _, A = ...
-local C = A.Compat
+local C = A.Compat or {}
 -- Verified Forever Well Fed: +5% kill XP, +22 spell damage.
 local foodSpells = { [1249520] = true, [1248406] = true }
 local cached, missingSince, lastRested
+local descriptions = {}
+local function readableText(v)
+    if C.Readable(v) and type(v)=="string" then return v end
+end
+local function discover(aura,index)
+    local id=C.Number(aura.spellId)
+    local name=readableText(aura.name)
+    local key=id or name
+    if not key then return end
+    local desc=descriptions[key]
+    if not desc and index and C_TooltipInfo and C_TooltipInfo.GetUnitAura then
+        local ok,result=pcall(function()
+            local tip=C_TooltipInfo.GetUnitAura("player",index,"HELPFUL")
+            if not C.Readable(tip) or not tip or not C.Readable(tip.lines) or not tip.lines then return end
+            local lines={}
+            for _,line in ipairs(tip.lines) do
+                if C.Readable(line) then
+                    local value=readableText(line.leftText)
+                    if value then lines[#lines+1]=value end
+                end
+            end
+            if #lines>1 then return table.concat(lines,"\n") end
+        end)
+        if ok and result then desc=result; descriptions[key]=desc end
+    end
+    if A.db and A.db.collectResearch then
+        local log=A.db.buffDiscovery or {}; A.db.buffDiscovery=log
+        local count=0
+        for _ in pairs(log) do count=count+1 end
+        if log[key] or count<1000 then
+            local row=log[key] or {}; log[key]=row
+            row.name=name or row.name; row.id=id; row.icon=C.Number(aura.icon) or row.icon
+            row.description=desc or row.description
+        end
+    end
+    return desc
+end
 function C.Modifiers()
     local raw = GetXPExhaustion()
     local rested = C.Number(raw)
@@ -85,6 +122,24 @@ function C.Modifiers()
         {name="Sleeping Bag", icon="Interface\\Icons\\INV_Misc_Bag_10", percent=0, key="bag"},
         {name="XP Food", icon=133943, percent=5, key="food"},
     }
+    local function apply(aura,index)
+        local id=C.Number(aura.spellId)
+        local name=readableText(aura.name)
+        local desc=discover(aura,index)
+        local food=id and (foodSpells[id] or (A.db and (A.db.foodSpellID==id or (A.db.foodSpells and A.db.foodSpells[id]))))
+        local entry=(id==429959 or name=="Sleeping Bag") and data[2] or (food and data[3])
+        if not entry and desc and name=="Well Fed" then
+            local lower=desc:lower()
+            if lower:find("experience") and (lower:find("experience[^.\n]*5%%") or lower:find("5%%[^.\n]*experience")) then entry=data[3] end
+        end
+        if entry then
+            local stacks=C.Number(aura.applications)
+            entry.active=true; entry.stacks=math.max(1,stacks or (cached and cached[entry.key=="bag" and 2 or 3].stacks) or 1)
+            entry.icon=C.Number(aura.icon) or entry.icon
+            entry.expires=C.Number(aura.expirationTime)
+            if entry.key=="bag" then entry.percent=math.min(3,entry.stacks) end
+        end
+    end
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
         for i=1,40 do
             local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex,"player",i,"HELPFUL")
@@ -92,18 +147,16 @@ function C.Modifiers()
             if not aura then break end
             local id = C.Number(aura.spellId)
             if not id then complete=false end
-            if id then
-                auras[#auras+1] = id
-                local entry = id==429959 and data[2] or ((foodSpells[id] or (A.db and (A.db.foodSpellID==id or (A.db.foodSpells and A.db.foodSpells[id])))) and data[3])
-                if entry then
-                    local stacks = math.max(1,C.Number(aura.applications) or 1)
-                    entry.active = true
-                    entry.stacks = stacks
-                    entry.icon = C.Number(aura.icon) or entry.icon
-                    entry.expires = C.Number(aura.expirationTime)
-                    if entry.key=="bag" then entry.percent=math.min(3,stacks) else entry.name="XP Food" end
-                end
-            end
+            if id then auras[#auras+1]=id end
+            apply(aura,i)
+        end
+    end
+    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+        local ids={429959,1249520,1248406}
+        for id in pairs(A.db and A.db.foodSpells or {}) do ids[#ids+1]=id end
+        for _,id in ipairs(ids) do
+            local ok,aura=pcall(C_UnitAuras.GetPlayerAuraBySpellID,id)
+            if ok and C.Readable(aura) and aura then apply(aura) end
         end
     end
     local now=GetTime()
