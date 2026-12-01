@@ -2,7 +2,7 @@
 ## Title: MobXPPlus
 ## Notes: Estimated solo mob experience reference
 ## Author: StormtrooperTK421
-## Version: 0.1.5
+## Version: 0.1.6
 ## SavedVariables: MobXPPlusDB
 
 Compat.lua
