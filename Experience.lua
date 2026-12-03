@@ -70,8 +70,8 @@ end
 -- Modifier detection
 local _, A = ...
 local C = A.Compat or {}
--- Verified Forever Well Fed: +5% kill XP, +22 spell damage.
-local foodSpells = { [1249520] = true, [1248406] = true }
+-- Observed Forever Well Fed variants granting 5% kill XP.
+local foodSpells = { [1249520] = true, [1248406] = true, [1249519] = true }
 local cached, missingSince, lastRested
 local descriptions = {}
 local function readableText(v)
@@ -127,7 +127,7 @@ function C.Modifiers()
         local name=readableText(aura.name)
         local desc=discover(aura,index)
         local food=id and (foodSpells[id] or (A.db and (A.db.foodSpellID==id or (A.db.foodSpells and A.db.foodSpells[id]))))
-        local entry=(id==429959 or name=="Sleeping Bag") and data[2] or (food and data[3])
+        local entry=(id==429959 or (name=="Well-Rested" or name=="Sleeping Bag")) and data[2] or (food and data[3])
         if not entry and desc and name=="Well Fed" then
             local lower=desc:lower()
             if lower:find("experience") and (lower:find("experience[^.\n]*5%%") or lower:find("5%%[^.\n]*experience")) then entry=data[3] end
@@ -152,7 +152,8 @@ function C.Modifiers()
         end
     end
     if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
-        local ids={429959,1249520,1248406}
+        local ids={429959}
+        for id in pairs(foodSpells) do ids[#ids+1]=id end
         for id in pairs(A.db and A.db.foodSpells or {}) do ids[#ids+1]=id end
         for _,id in ipairs(ids) do
             local ok,aura=pcall(C_UnitAuras.GetPlayerAuraBySpellID,id)
