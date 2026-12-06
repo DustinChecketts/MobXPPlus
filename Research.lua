@@ -71,6 +71,7 @@ function R.Record(message)
     end
     local store=A.db.research
     store.schema=2
+    store.v2Fields="source|confidence|playerLevel|mobLevel|mobName|npcID|classification|groupSize|groupLevels|bonus|priorRested|observedRested|auras|actual|groupBonus|estimate|zone"
     store.v2=store.v2 or {rows={},unique=0,total=0,dropped=0}
     local v=store.v2
     if t.group>0 and not A.db.researchGroups then return end
@@ -78,7 +79,9 @@ function R.Record(message)
     if source=="solo" and confidence~="unmatched" and mob.classification=="normal" and t.level and mob.mob then
         estimate=E.Modified(E.Base(t.level,mob.mob,C.forever),t.bonus or 0,t.rested or 0)
     end
-    local postRested=C.Number(GetXPExhaustion())
+    local rawRested=GetXPExhaustion()
+    local postRested=C.Number(rawRested)
+    if C.Readable(rawRested) and rawRested==nil then postRested=0 end
     local row={source,confidence,t.level or 0,confidence~="unmatched" and mob.mob or 0,slain or "",confidence~="unmatched" and (mob.guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "") or "",mob.classification or "",t.group or 0,t.groupLevels or "",t.bonus or 0,t.rested or 0,postRested or -1,t.auras or "",actual or -1,groupBonus or 0,estimate or -1,t.zone or ""}
     local key=table.concat(row,"|")
     local existing=v.rows[key]
