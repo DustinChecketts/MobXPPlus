@@ -131,7 +131,10 @@ function C.Modifiers()
         local entry=(id==429959 or (name=="Well-Rested" or name=="Sleeping Bag")) and data[2] or (food and data[3])
         if not entry and desc and name=="Well Fed" then
             local lower=desc:lower()
-            if lower:find("experience") and (lower:find("experience[^.\n]*5%%") or lower:find("5%%[^.\n]*experience")) then entry=data[3] end
+            if lower:find("experience") and (lower:find("experience[^.\n]*5%%") or lower:find("5%%[^.\n]*experience")) then
+                entry=data[3]
+                if id and A.db and A.db.foodSpells then A.db.foodSpells[id]=true end
+            end
         end
         if entry then
             local stacks=C.Number(aura.applications)
@@ -158,7 +161,9 @@ function C.Modifiers()
     if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
         local ids={429959}
         for id in pairs(foodSpells) do ids[#ids+1]=id end
-        for id in pairs(A.db and A.db.foodSpells or {}) do ids[#ids+1]=id end
+        for id in pairs(A.db and A.db.foodSpells or {}) do
+            if not foodSpells[id] then ids[#ids+1]=id end
+        end
         for _,id in ipairs(ids) do
             local ok,aura=pcall(C_UnitAuras.GetPlayerAuraBySpellID,id)
             if ok and C.Readable(aura) and aura then apply(aura) end
