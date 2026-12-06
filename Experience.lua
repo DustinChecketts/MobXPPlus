@@ -74,6 +74,7 @@ local C = A.Compat or {}
 local foodSpells = { [1249520] = true, [1248406] = true, [1249519] = true }
 local cached, missingSince, lastRested
 local descriptions = {}
+local lastAuras = {}
 local function readableText(v)
     if C.Readable(v) and type(v)=="string" then return v end
 end
@@ -144,7 +145,10 @@ function C.Modifiers()
         for i=1,40 do
             local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex,"player",i,"HELPFUL")
             if not ok or not C.Readable(aura) then complete=false; break end
-            if not aura then break end
+            if not aura then
+                if i == 1 and #lastAuras > 0 then complete = false end
+                break
+            end
             local id = C.Number(aura.spellId)
             if not id then complete=false end
             if id then auras[#auras+1]=id end
@@ -183,6 +187,11 @@ function C.Modifiers()
         if d.active and (not d.expires or d.expires==0 or d.expires>GetTime()) then
             bonus=bonus+d.percent
         else d.active=false end
+    end
+    if complete then
+        lastAuras = auras
+    elseif #auras == 0 then
+        auras = lastAuras
     end
     return bonus, rested, auras, data
 end
