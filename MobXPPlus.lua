@@ -5,7 +5,7 @@ A.defaults = { visible = true, locked = true, opacity = 0.8, buffs = true, reste
     fontSize = 12, rowHeight = 14, padX = 6, padY = 6, titleGap = 4,
     showTitle = true, colored = true, highlight = false, targetHighlight = false, ascending = false,
     showBuffIcons=true, showInactiveBuffs=true, showBuffStacks=true, showBuffValues=false,
-    showBuffTimers=true, flashBuffs=true, warnSeconds=30, iconSize=20, iconGap=4, foodSpellID=0, overall=100, idle=30, fadeIdle=false, combatOnly=false, hideRest=false, hideInstance=false, combineCap=true, buffGap=3,
+    flashBuffs=true, warnSeconds=30, iconSize=20, iconGap=4, foodSpellID=0, overall=100, idle=30, fadeIdle=false, combatOnly=false, hideRest=false, hideInstance=false, combineCap=true, buffGap=3,
     notifySoon=true, notifyExpired=false, notifyChat=false, notifyScreen=false, notifySound=false, monitor_rest=true, monitor_bag=true, monitor_food=true, warnRest=false, expireRest=false, restKills=5, endgame=false, showKills=false, killsGap=8, playerAlpha=35, targetAlpha=35 }
 A.ranges = {above={0,5}, below={0,15}, columnGap={0,70}, scale={60,150},
     fontSize={8,20}, rowHeight={14,30}, padX={0,20}, padY={0,20}, titleGap={0,16}, warnSeconds={10,300}, iconSize={12,40}, iconGap={0,16}, overall={10,100}, idle={0,100}, buffGap={0,20}, restKills={1,20}, killsGap={0,40}, playerAlpha={10,80}, targetAlpha={10,80}}
@@ -26,6 +26,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         end
         A.db.foodSpells=type(A.db.foodSpells)=="table" and A.db.foodSpells or {}
         A.db.research=type(A.db.research)=="table" and A.db.research or {rows={},unique=0,total=0,dropped=0}
+        A.db.showBuffTimers = nil
         A.ApplyPosition()
         A.db.samples = type(A.db.samples) == "table" and A.db.samples or {}
         self:UnregisterEvent(event)
