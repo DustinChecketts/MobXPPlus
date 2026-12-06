@@ -10,10 +10,8 @@ local function tick()
                 if remaining == 0 then A.Refresh(); return end
                 timed = true
             end
-            b.timer:SetText(remaining and (remaining >= 60 and math.ceil(remaining/60).."m" or math.ceil(remaining).."s") or "")
             local warning = remaining and remaining <= A.db.warnSeconds and A.db.flashBuffs
             b.icon:SetAlpha(warning and (0.65+0.35*math.cos(GetTime()*5)) or 1)
-            b.timer:SetTextColor(warning and 1 or 1,warning and 0.55 or 1,warning and 0.1 or 1)
         end
     end
     if not timed and ticker then ticker:Cancel(); ticker=nil end
@@ -32,8 +30,6 @@ function A.LayoutBuffs(parent, data, top, suppressed)
             b.stack:SetPoint("TOPRIGHT",b.icon,"TOPRIGHT")
             b.value=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
             b.value:SetPoint("TOP",b.icon,"BOTTOM",0,-1)
-            b.timer=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-            b.timer:SetPoint("TOP",b.value,"BOTTOM",0,-1)
             b:EnableMouse(true)
             b:SetScript("OnEnter",function(self)
                 local d=self.data
@@ -59,11 +55,7 @@ function A.LayoutBuffs(parent, data, top, suppressed)
     end
     local count=0
     local cell=db.iconSize
-    local hasTimer=false
-    for _,d in ipairs(data) do
-        if d.active and d.expires and d.expires>GetTime() then hasTimer=true end
-    end
-    local height=db.iconSize+(db.showBuffValues and 12 or 0)+(db.showBuffTimers and hasTimer and 12 or 0)
+    local height=db.iconSize+(db.showBuffValues and 12 or 0)
     for i,b in ipairs(buttons) do
         local d=data[i]
         d.included=d.active and (i==1 and db.rested or i~=1 and db.buffs)
@@ -80,9 +72,6 @@ function A.LayoutBuffs(parent, data, top, suppressed)
             b.stack:SetText(db.showBuffStacks and d.active and d.stacks or "")
             b.value:SetText(d.active and (i==1 and "2x" or d.percent.."%") or "-")
             b.value:SetShown(db.showBuffValues)
-            b.timer:ClearAllPoints()
-            b.timer:SetPoint("TOP",db.showBuffValues and b.value or b.icon,"BOTTOM",0,-1)
-            b.timer:SetShown(db.showBuffTimers and hasTimer)
             count=count+1
         end
     end
