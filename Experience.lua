@@ -71,43 +71,83 @@ end
 local _, A = ...
 local C = A.Compat or {}
 -- Observed Forever Well Fed variants granting 5% kill XP.
-local foodSpells = { [1249520] = true, [1248406] = true, [1249519] = true }
+local foodSpells = { [1249520] = true, [1248406] = true, [1249519] = true, [1249521] = true }
 local cached, missingSince, lastRested
 local descriptions = {}
 local lastAuras = {}
 local function readableText(v)
     if C.Readable(v) and type(v)=="string" then return v end
 end
-local function discover(aura,index)
+-- Read structured tooltip data first; unavailable text remains unknown.
+local function tooltipText(aura,index,filter)
+    if not index or not C_TooltipInfo then return end
+    local function read(fn,...)
+        if not fn then return end
+        local ok,tip=pcall(fn,...)
+        if not ok or not C.Readable(tip) or not tip or not C.Readable(tip.lines) or not tip.lines then return end
+        local lines={}
+        for i,line in ipairs(tip.lines) do
+            if i>1 and C.Readable(line) then
+                local value=readableText(line.leftText)
+                if value then lines[#lines+1]=value end
+            end
+        end
+        if #lines>0 then return table.concat(lines," ")
+        end
+    end
+    local instance=C.Number(aura.auraInstanceID)
+    local fn=filter=="HELPFUL" and C_TooltipInfo.GetUnitBuffByAuraInstanceID or C_TooltipInfo.GetUnitDebuffByAuraInstanceID
+    return (instance and read(fn,"player",instance,filter)) or read(C_TooltipInfo.GetUnitAura,"player",index,filter)
+end
+
+function E.FoodXP(desc)
+    if type(desc)~="string" then return nil end
+    local lower=desc:lower():gsub("%s+"," ")
+    for sentence in lower:gmatch("[^.!?]+") do
+        local n=sentence:match("experience gained from kills increased by (%d+)%%")
+            or sentence:match("increases experience gained by (%d+)%%")
+            or sentence:match("(%d+)%% increased experience gained from kills")
+        if n then return tonumber(n) end
+    end
+end
+
+local attempts={}
+local observed={}
+local function discover(aura,index,filter)
     local id=C.Number(aura.spellId)
     local name=readableText(aura.name)
-    local key=id or name
-    if not key then return end
-    local desc=descriptions[key]
-    if not desc and index and C_TooltipInfo and C_TooltipInfo.GetUnitAura then
-        local ok,result=pcall(function()
-            local tip=C_TooltipInfo.GetUnitAura("player",index,"HELPFUL")
-            if not C.Readable(tip) or not tip or not C.Readable(tip.lines) or not tip.lines then return end
-            local lines={}
-            for _,line in ipairs(tip.lines) do
-                if C.Readable(line) then
-                    local value=readableText(line.leftText)
-                    if value then lines[#lines+1]=value end
-                end
-            end
-            if #lines>1 then return table.concat(lines,"\n") end
-        end)
-        if ok and result then desc=result; descriptions[key]=desc end
+    if not id then return end
+    local db=A.db
+    local research=db and db.collectResearch
+    local food=name=="Well Fed"
+    if not research and not food then return end
+    local desc=descriptions[id]
+    local now=GetTime()
+    if not desc and index and (not attempts[id] or now-attempts[id]>=10) then
+        attempts[id]=now
+        desc=tooltipText(aura,index,filter)
+        if desc then descriptions[id]=desc end
     end
-    if A.db and A.db.collectResearch then
-        local log=A.db.buffDiscovery or {}; A.db.buffDiscovery=log
-        local count=0
-        for _ in pairs(log) do count=count+1 end
-        if log[key] or count<1000 then
-            local row=log[key] or {}; log[key]=row
-            row.name=name or row.name; row.id=id; row.icon=C.Number(aura.icon) or row.icon
-            row.description=desc or row.description
-        end
+    if food and db then
+        db.foodSpells=db.foodSpells or {}
+        if E.FoodXP(desc)==5 then db.foodSpells[id]=true end
+    end
+    if research then
+        local log=db.buffDiscovery or {}; db.buffDiscovery=log
+        local row=log[id]
+        if not row then row={}; log[id]=row end
+        row.name=name or row.name
+        row.id=id
+        row.icon=C.Number(aura.icon) or row.icon
+        row.description=desc or row.description
+        row.filter=filter or row.filter
+        row.duration=C.Number(aura.duration) or row.duration
+        row.maxStacks=math.max(row.maxStacks or 0,C.Number(aura.applications) or 0)
+        row.firstSeen=row.firstSeen or time()
+        row.lastSeen=time()
+        row.build=select(2,GetBuildInfo())
+        if not observed[id] then row.observations=(row.observations or 0)+1; observed[id]=true end
+        row.xpBonus=(foodSpells[id] or (db.foodSpells and db.foodSpells[id])) and 5 or E.FoodXP(desc)
     end
     return desc
 end
@@ -126,16 +166,9 @@ function C.Modifiers()
     local function apply(aura,index)
         local id=C.Number(aura.spellId)
         local name=readableText(aura.name)
-        local desc=discover(aura,index)
+        discover(aura,index,"HELPFUL")
         local food=id and (foodSpells[id] or (A.db and (A.db.foodSpellID==id or (A.db.foodSpells and A.db.foodSpells[id]))))
         local entry=(id==429959 or (name=="Well-Rested" or name=="Sleeping Bag")) and data[2] or (food and data[3])
-        if not entry and desc and name=="Well Fed" then
-            local lower=desc:lower()
-            if lower:find("experience") and (lower:find("experience[^.\n]*5%%") or lower:find("5%%[^.\n]*experience")) then
-                entry=data[3]
-                if id and A.db and A.db.foodSpells then A.db.foodSpells[id]=true end
-            end
-        end
         if entry then
             local stacks=C.Number(aura.applications)
             entry.active=true; entry.stacks=math.max(1,stacks or (cached and cached[entry.key=="bag" and 2 or 3].stacks) or 1)
@@ -156,6 +189,13 @@ function C.Modifiers()
             if not id then complete=false end
             if id then auras[#auras+1]=id end
             apply(aura,i)
+        end
+    end
+    if A.db and A.db.collectResearch and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for i=1,40 do
+            local ok,aura=pcall(C_UnitAuras.GetAuraDataByIndex,"player",i,"HARMFUL")
+            if not ok or not C.Readable(aura) or not aura then break end
+            discover(aura,i,"HARMFUL")
         end
     end
     if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
