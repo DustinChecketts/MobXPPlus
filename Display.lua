@@ -295,7 +295,20 @@ function A.Refresh()
     frame:SetSize(math.max(1, width + 2 * db.padX), math.max(1, top + count * rowHeight + db.padY))
     local combat = UnitAffectingCombat("player")
     local inside = IsInInstance()
-    frame:SetAlpha(db.overall/100 * (db.fadeIdle and not combat and db.idle/100 or 1))
+    -- Restore normal opacity for a living, attackable NPC above the grey threshold.
+    local xpTarget = false
+    local targetLevel = A.snapshot.target
+    if db.fadeIdle and not combat and not capped and targetLevel and E.Base(p, targetLevel, C.forever) > 0 then
+        local attackable = UnitCanAttack("player", "target")
+        local player = UnitIsPlayer("target")
+        local dead = UnitIsDeadOrGhost("target")
+        local guid = UnitGUID("target")
+        xpTarget = C.Readable(attackable) and attackable
+            and C.Readable(player) and not player
+            and C.Readable(dead) and not dead
+            and C.Readable(guid) and type(guid) == "string" and guid:match("^Creature%-") ~= nil
+    end
+    frame:SetAlpha(db.overall/100 * (db.fadeIdle and not combat and not xpTarget and db.idle/100 or 1))
     frame:SetShown((not capped or db.endgame) and db.visible and (not db.combatOnly or combat) and (not db.hideRest or not IsResting()) and (not db.hideInstance or not inside))
 end
 
