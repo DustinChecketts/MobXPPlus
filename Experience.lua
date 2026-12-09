@@ -71,7 +71,7 @@ end
 local _, A = ...
 local C = A.Compat or {}
 -- Observed Forever Well Fed variants granting 5% kill XP.
-local foodSpells = { [1249520] = true, [1248406] = true, [1249519] = true, [1249521] = true }
+local foodSpells = { [1249520] = true, [1248406] = true, [1249519] = true, [1249521] = true, [1248420] = true, [1248422] = true }
 local cached, missingSince, lastRested
 local descriptions = {}
 local lastAuras = {}
@@ -86,18 +86,19 @@ local function tooltipText(aura,index,filter)
         local ok,tip=pcall(fn,...)
         if not ok or not C.Readable(tip) or not tip or not C.Readable(tip.lines) or not tip.lines then return end
         local lines={}
-        for i,line in ipairs(tip.lines) do
-            if i>1 and C.Readable(line) then
+        for _,line in ipairs(tip.lines) do
+            if C.Readable(line) then
                 local value=readableText(line.leftText)
-                if value then lines[#lines+1]=value end
+                if value and value ~= readableText(aura.name) and not value:find("remaining%s*$") and not value:match("^Spell ID:") then lines[#lines+1]=value end
             end
         end
         if #lines>0 then return table.concat(lines," ")
         end
     end
     local instance=C.Number(aura.auraInstanceID)
-    local fn=filter=="HELPFUL" and C_TooltipInfo.GetUnitBuffByAuraInstanceID or C_TooltipInfo.GetUnitDebuffByAuraInstanceID
-    return (instance and read(fn,"player",instance,filter)) or read(C_TooltipInfo.GetUnitAura,"player",index,filter)
+    local fn
+    if filter=="HELPFUL" then fn=C_TooltipInfo.GetUnitBuffByAuraInstanceID else fn=C_TooltipInfo.GetUnitDebuffByAuraInstanceID end
+    return (instance and read(fn,"player",instance)) or read(C_TooltipInfo.GetUnitAura,"player",index,filter)
 end
 
 function E.FoodXP(desc)
@@ -113,6 +114,22 @@ end
 
 local attempts={}
 local observed={}
+local retryPending=false
+local function retryDiscovery()
+    if retryPending then return end
+    retryPending=true
+    C_Timer.After(10.1,function()
+        retryPending=false
+        if A.Refresh then A.Refresh() end
+    end)
+end
+
+local function spellDescription(id)
+    local fn=C_Spell and C_Spell.GetSpellDescription or GetSpellDescription
+    if not fn then return end
+    local ok,value=pcall(fn,id)
+    if ok then return readableText(value) end
+end
 local function discover(aura,index,filter)
     local id=C.Number(aura.spellId)
     local name=readableText(aura.name)
@@ -121,13 +138,20 @@ local function discover(aura,index,filter)
     local research=db and db.collectResearch
     local food=name=="Well Fed"
     if not research and not food then return end
+    local known=foodSpells[id] or (db and (db.foodSpellID==id or (db.foodSpells and db.foodSpells[id])))
+    if not research and known then return end
     local desc=descriptions[id]
     local now=GetTime()
     if not desc and index and (not attempts[id] or now-attempts[id]>=10) then
         attempts[id]=now
         desc=tooltipText(aura,index,filter)
-        if desc then descriptions[id]=desc end
+        if food and not known and not E.FoodXP(desc) then
+            local alternate=spellDescription(id)
+            if E.FoodXP(alternate) then desc=alternate end
+        end
+        if desc and (not food or known or E.FoodXP(desc)) then descriptions[id]=desc end
     end
+    if food and not known and not E.FoodXP(desc) and index then retryDiscovery() end
     if food and db then
         db.foodSpells=db.foodSpells or {}
         if E.FoodXP(desc)==5 then db.foodSpells[id]=true end
